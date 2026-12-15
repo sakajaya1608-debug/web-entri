@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kelola Kategori - SAKA BERJAYA</title>
   <link rel="stylesheet" href="css/style.css">
+  <!-- SheetJS untuk baca/tulis Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <header>
@@ -22,6 +24,7 @@
       <button class="tab-btn" data-tab="indikator">📊 Indikator</button>
     </div>
 
+    <!-- TAB KATEGORI -->
     <section id="tab-kategori" class="tab-content active">
       <h3>Daftar Kategori</h3>
       <div id="listKategori" class="kategori-list">Memuat...</div>
@@ -54,12 +57,25 @@
       </div>
     </section>
 
+    <!-- TAB INDIKATOR -->
     <section id="tab-indikator" class="tab-content">
       <div class="form-group">
         <div>
           <label>Pilih Kategori:</label>
           <select id="selKategoriInd"></select>
         </div>
+      </div>
+
+      <!-- ============================================ -->
+      <!-- TEMPLATE UPLOAD INDIKATOR (BARU)              -->
+      <!-- ============================================ -->
+      <div class="form-group" style="align-items: center;">
+        <button id="btnDownloadTemplateInd" style="background: #2196F3;">📥 Download Template Indikator</button>
+        <button id="btnUploadTemplateInd" style="background: #FF9800;">📤 Upload Template Indikator</button>
+        <input type="file" id="fileTemplateInd" accept=".xlsx,.xls,.csv" style="display: none;">
+        <small class="muted" style="flex: 1;">
+          Download template → isi kolom → upload. Indikator baru akan ditambahkan / diperbarui di kategori yang dipilih.
+        </small>
       </div>
 
       <div id="loadingInd" class="loading" style="display:none;">Memuat indikator...</div>
@@ -205,7 +221,7 @@
     const selKategoriInd = document.getElementById("selKategoriInd");
 
     let currentEditKatId = null;
-    let currentEditInd = null; // { kategoriId, kode }
+    let currentEditInd = null;
 
     window.previewIcon = function(inputId, previewId) {
       const val = document.getElementById(inputId).value.trim();
@@ -225,6 +241,9 @@
       };
     });
 
+    // ================================
+    // LOAD KATEGORI
+    // ================================
     async function loadKategori() {
       listKategori.innerHTML = "<p class='muted'>Memuat...</p>";
       try {
@@ -322,6 +341,9 @@
       }
     }
 
+    // ================================
+    // MODAL EDIT KATEGORI
+    // ================================
     function openModalEditKategori(kat) {
       currentEditKatId = kat.id;
       document.getElementById("editKatId").value = kat.id;
@@ -353,6 +375,9 @@
       } catch (e) { showToast("Gagal simpan: " + e.message, "error"); }
     };
 
+    // ================================
+    // TAMBAH KATEGORI
+    // ================================
     document.getElementById("btnAddKategori").onclick = async () => {
       const id = document.getElementById("newKatId").value.trim().toLowerCase();
       const nama = document.getElementById("newKatNama").value.trim();
@@ -376,6 +401,9 @@
       loadKategori();
     };
 
+    // ================================
+    // LOAD INDIKATOR
+    // ================================
     async function loadIndikator(kategoriId) {
       const tabel = document.getElementById("tabelIndikator");
       const tbody = tabel.querySelector("tbody");
@@ -472,6 +500,9 @@
 
     selKategoriInd.onchange = () => loadIndikator(selKategoriInd.value);
 
+    // ================================
+    // MODAL EDIT METADATA INDIKATOR
+    // ================================
     function openModalEditPenjelasan(kategoriId, ind) {
       currentEditInd = { kategoriId, kode: ind.id };
       document.getElementById("editIndLabel").value = `${ind.kode || ind.id} - ${ind.nama || ""}`;
@@ -499,6 +530,9 @@
       } catch (e) { showToast("Gagal simpan: " + e.message, "error"); }
     };
 
+    // ================================
+    // TAMBAH INDIKATOR
+    // ================================
     document.getElementById("btnAddIndikator").onclick = async () => {
       const kategori = selKategoriInd.value;
       const kode = document.getElementById("newIndKode").value.trim().toUpperCase();
@@ -524,6 +558,164 @@
       document.getElementById("newIndPenjelasan").value = "";
       document.getElementById("newIndUrl").value = "";
       loadIndikator(kategori);
+    };
+
+    // ================================
+    // DOWNLOAD TEMPLATE INDIKATOR (BARU)
+    // ================================
+    document.getElementById("btnDownloadTemplateInd").onclick = async () => {
+      const kategori = selKategoriInd.value;
+      if (!kategori) { showToast("Pilih kategori dulu", "warning"); return; }
+
+      try {
+        const snap = await get(ref(db, `indikator/${kategori}`));
+        const obj = snap.val() || {};
+        const inds = Object.entries(obj).map(([id, val]) => ({ id, ...val }));
+        inds.sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+
+        const rows = [
+          ["kode", "nama", "satuan", "urutan", "penjelasan", "url"] // header
+        ];
+
+        if (inds.length > 0) {
+          inds.forEach(ind => {
+            rows.push([
+              ind.kode || ind.id,
+              ind.nama || "",
+              ind.satuan || "",
+              ind.urutan || 0,
+              ind.penjelasan || "",
+              ind.url || ""
+            ]);
+          });
+        } else {
+          // Template kosong dengan 1 baris contoh
+          rows.push(["CONTOH1", "Nama Indikator Contoh", "unit", 1, "Penjelasan contoh", "https://contoh.url/file.pdf"]);
+        }
+
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        ws["!cols"] = [
+          { wch: 10 }, // kode
+          { wch: 40 }, // nama
+          { wch: 14 }, // satuan
+          { wch: 8 },  // urutan
+          { wch: 50 }, // penjelasan
+          { wch: 40 }  // url
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "TemplateIndikator");
+
+        const katText = selKategoriInd.options[selKategoriInd.selectedIndex].text;
+        const fileName = `Template_Indikator_${katText}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+
+        showToast(`✅ Template diunduh: ${fileName}`, "success");
+      } catch (e) {
+        console.error(e);
+        showToast("Gagal membuat template: " + e.message, "error");
+      }
+    };
+
+    // ================================
+    // UPLOAD TEMPLATE INDIKATOR (BARU)
+    // ================================
+    document.getElementById("btnUploadTemplateInd").onclick = () => {
+      const kategori = selKategoriInd.value;
+      if (!kategori) { showToast("Pilih kategori dulu", "warning"); return; }
+      document.getElementById("fileTemplateInd").click();
+    };
+
+    document.getElementById("fileTemplateInd").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const kategori = selKategoriInd.value;
+      if (!kategori) { showToast("Pilih kategori dulu", "warning"); return; }
+
+      try {
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data, { type: "array" });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+
+        if (json.length === 0) { showToast("File kosong / tidak ada data", "warning"); return; }
+
+        const firstRow = json[0];
+        if (!("kode" in firstRow) || !("nama" in firstRow)) {
+          showToast("Template tidak valid: harus ada kolom 'kode' dan 'nama'", "error");
+          return;
+        }
+
+        // Ambil data indikator yang sudah ada untuk menentukan urutan max
+        const snap = await get(ref(db, `indikator/${kategori}`));
+        const obj = snap.val() || {};
+        let maxUrut = 0;
+        Object.values(obj).forEach(v => { const u = v.urutan || 0; if (u > maxUrut) maxUrut = u; });
+
+        const updates = {};
+        let sukses = 0;
+        let gagal = 0;
+        const errors = [];
+
+        json.forEach((row, idx) => {
+          const kodeRaw = String(row.kode || "").trim().toUpperCase();
+          const nama = String(row.nama || "").trim();
+          const satuan = String(row.satuan || "").trim();
+          const urutanRaw = parseInt(row.urutan);
+          const penjelasan = String(row.penjelasan || "").trim();
+          const url = String(row.url || "").trim();
+
+          if (!kodeRaw || !nama) {
+            gagal++;
+            errors.push(`Baris ${idx + 2}: kode/nama kosong`);
+            return;
+          }
+
+          // Cek apakah kode sudah ada di kategori ini
+          const existing = obj[kodeRaw];
+          let urutan;
+          if (!isNaN(urutanRaw) && urutanRaw > 0) {
+            urutan = urutanRaw;
+          } else if (existing && existing.urutan) {
+            urutan = existing.urutan;
+          } else {
+            maxUrut++;
+            urutan = maxUrut;
+          }
+
+          // Simpan ke path indikator/{kategori}/{kode}
+          updates[`indikator/${kategori}/${kodeRaw}`] = {
+            kode: kodeRaw,
+            nama,
+            satuan,
+            urutan,
+            penjelasan,
+            url
+          };
+          sukses++;
+        });
+
+        if (sukses === 0) {
+          showToast(`❌ Tidak ada data valid. ${gagal} baris gagal.`, "error");
+          return;
+        }
+
+        await update(ref(db), updates);
+
+        showToast(`✅ ${sukses} indikator diimport${gagal > 0 ? `, ${gagal} gagal` : ""}`, "success");
+        if (errors.length > 0) {
+          console.warn("Import errors:", errors);
+        }
+
+        loadIndikator(kategori);
+
+      } catch (err) {
+        console.error(err);
+        showToast("Gagal membaca file: " + err.message, "error");
+      } finally {
+        e.target.value = "";
+      }
     };
 
     function escapeHtml(str) {
