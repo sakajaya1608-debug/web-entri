@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Entri Data - SAKA BERJAYA</title>
   <link rel="stylesheet" href="css/style.css">
+  <!-- SheetJS untuk baca/tulis Excel -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
   <header>
@@ -28,6 +30,18 @@
       </div>
       <button id="btnLoad">🔄 Muat Data</button>
       <button id="btnKosongkan" class="btn-secondary">🧹 Reset Form</button>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- TEMPLATE UPLOAD (BARU)                        -->
+    <!-- ============================================ -->
+    <div class="form-group" style="align-items: center;">
+      <button id="btnDownloadTemplate" style="background: #2196F3;">📥 Download Template</button>
+      <button id="btnUploadTemplate" style="background: #FF9800;">📤 Upload Template</button>
+      <input type="file" id="fileTemplate" accept=".xlsx,.xls,.csv" style="display: none;">
+      <small class="muted" style="flex: 1;">
+        Download template → isi nilai → upload. Data akan langsung tersimpan ke Firebase untuk kategori & tahun yang dipilih.
+      </small>
     </div>
 
     <div id="statusInfo" class="status-info" style="display:none;"></div>
@@ -101,7 +115,7 @@
     }
 
     // ================================
-    // MUAT DATA
+    // MUAT DATA (FORM)
     // ================================
     document.getElementById("btnLoad").onclick = async () => {
       const kategori = selKategori.value;
@@ -120,7 +134,6 @@
       tbody.innerHTML = "";
 
       try {
-        // Ambil data indikator, data tahun ini, data tahun lalu — sekaligus
         const [indSnap, dataNowSnap, dataPrevSnap] = await Promise.all([
           get(ref(db, `indikator/${kategori}`)),
           get(ref(db, `data/${kategori}/${tahun}`)),
@@ -150,15 +163,11 @@
           const hasPrev = dataPrevObj[ind.id] !== undefined;
           if (hasNow) terisiCount++;
 
-          // Nilai saat ini & tahun lalu
           const nilaiNow = hasNow ? (dataNowObj[ind.id].nilai ?? 0) : 0;
           const nilaiPrev = hasPrev ? (dataPrevObj[ind.id].nilai ?? 0) : 0;
 
-          // Delta otomatis
           let delta = 0;
-          if (hasPrev && hasNow) {
-            delta = nilaiNow - nilaiPrev;
-          }
+          if (hasPrev && hasNow) delta = nilaiNow - nilaiPrev;
 
           const tr = document.createElement("tr");
           tr.innerHTML = `
@@ -186,22 +195,14 @@
           tbody.appendChild(tr);
         });
 
-        // Pasang listener otomatis hitung delta saat nilai diubah
         tbody.querySelectorAll(".input-nilai").forEach(input => {
           input.addEventListener("input", (e) => {
             const tr = e.target.closest("tr");
             const nilaiBaru = parseFloat(e.target.value) || 0;
-            const nilaiPrev = parseFloat(e.target.dataset.prev) || 0;
-
             const deltaInput = tr.querySelector(".input-delta");
+            const prevValue = parseFloat(e.target.dataset.prev);
             let deltaBaru = 0;
-            // Hitung delta hanya jika ada data tahun lalu
-            if (nilaiPrev !== 0 || e.target.dataset.prev !== "0") {
-              const prevValue = parseFloat(e.target.dataset.prev);
-              if (!isNaN(prevValue)) {
-                deltaBaru = nilaiBaru - prevValue;
-              }
-            }
+            if (!isNaN(prevValue)) deltaBaru = nilaiBaru - prevValue;
             deltaInput.value = deltaBaru;
           });
         });
@@ -225,7 +226,7 @@
     };
 
     // ================================
-    // SIMPAN
+    // SIMPAN (dari form)
     // ================================
     document.getElementById("btnSimpan").onclick = async () => {
       const kategori = selKategori.value;
@@ -266,12 +267,222 @@
     document.getElementById("btnKosongkan").onclick = () => {
       tbody.querySelectorAll(".input-nilai").forEach(inp => {
         inp.value = 0;
-        // Trigger hitung ulang delta
         inp.dispatchEvent(new Event("input"));
       });
       showToast("Form direset", "info");
     };
 
+    // ================================
+    // DOWNLOAD TEMPLATE (BARU)
+    // ================================
+    document.getElementById("btnDownloadTemplate").onclick = async () => {
+      const kategori = selKategori.value;
+      const tahun = parseInt(selTahun.value);
+
+      if (!kategori) {
+        showToast("Pilih kategori dulu", "warning");
+        return;
+      }
+
+      try {
+        // Ambil daftar indikator untuk mengisi template
+        const indSnap = await get(ref(db, `indikator/${kategori}`));
+        const indObj = indSnap.val() || {};
+        const indikators = Object.entries(indObj).map(([id, val]) => ({ id, ...val }));
+        indikators.sort((a, b) => (a.urutan || 0) - (b.urutan || 0));
+
+        if (indikators.length === 0) {
+          showToast("Belum ada indikator untuk kategori ini", "warning");
+          return;
+        }
+
+        // Ambil data tahun ini (kalau ada) untuk prefill nilai
+        const dataNowSnap = await get(ref(db, `data/${kategori}/${tahun}`));
+        const dataNowObj = dataNowSnap.val() || {};
+
+        // Susun baris template: header + baris per indikator
+        const rows = [
+          ["kode", "nama", "satuan", "nilai", "delta"] // header
+        ];
+
+        indikators.forEach(ind => {
+          const nilai = dataNowObj[ind.id]?.nilai ?? "";
+          const delta = dataNowObj[ind.id]?.delta ?? "";
+          rows.push([
+            ind.kode || ind.id,
+            ind.nama || "",
+            ind.satuan || "",
+            nilai,
+            delta
+          ]);
+        });
+
+        // Buat worksheet & workbook
+        const ws = XLSX.utils.aoa_to_sheet(rows);
+        // Set lebar kolom agar rapi
+        ws["!cols"] = [
+          { wch: 10 }, // kode
+          { wch: 40 }, // nama
+          { wch: 14 }, // satuan
+          { wch: 14 }, // nilai
+          { wch: 14 }  // delta
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Template");
+
+        const katText = selKategori.options[selKategori.selectedIndex].text;
+        const fileName = `Template_Entri_${katText}_${tahun}.xlsx`;
+        XLSX.writeFile(wb, fileName);
+
+        showToast(`✅ Template diunduh: ${fileName}`, "success");
+
+      } catch (e) {
+        console.error(e);
+        showToast("Gagal membuat template: " + e.message, "error");
+      }
+    };
+
+    // ================================
+    // UPLOAD TEMPLATE (BARU)
+    // ================================
+    document.getElementById("btnUploadTemplate").onclick = () => {
+      const kategori = selKategori.value;
+      if (!kategori) {
+        showToast("Pilih kategori dulu", "warning");
+        return;
+      }
+      document.getElementById("fileTemplate").click();
+    };
+
+    document.getElementById("fileTemplate").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const kategori = selKategori.value;
+      const tahun = parseInt(selTahun.value);
+
+      if (!kategori) {
+        showToast("Pilih kategori dulu", "warning");
+        return;
+      }
+
+      try {
+        // Baca file
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data, { type: "array" });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+
+        if (json.length === 0) {
+          showToast("File kosong / tidak ada data", "warning");
+          return;
+        }
+
+        // Validasi header minimal: kode & nilai
+        const firstRow = json[0];
+        if (!("kode" in firstRow) || !("nilai" in firstRow)) {
+          showToast("Template tidak valid: harus ada kolom 'kode' dan 'nilai'", "error");
+          return;
+        }
+
+        // Ambil daftar indikator untuk mapping kode -> id (key Firebase)
+        const indSnap = await get(ref(db, `indikator/${kategori}`));
+        const indObj = indSnap.val() || {};
+        const kodeToId = {};
+        Object.entries(indObj).forEach(([id, val]) => {
+          if (val.kode) kodeToId[val.kode.toUpperCase()] = id;
+        });
+
+        // Ambil data tahun lalu untuk hitung delta (kalau kolom delta kosong)
+        const tahunLalu = tahun - 1;
+        const dataPrevSnap = await get(ref(db, `data/${kategori}/${tahunLalu}`));
+        const dataPrevObj = dataPrevSnap.val() || {};
+
+        const updates = {};
+        let sukses = 0;
+        let gagal = 0;
+        const errors = [];
+
+        json.forEach((row, idx) => {
+          const kodeRaw = String(row.kode || "").trim().toUpperCase();
+          const nilaiRaw = row.nilai;
+          const deltaRaw = row.delta;
+
+          if (!kodeRaw) {
+            gagal++;
+            errors.push(`Baris ${idx + 2}: kode kosong`);
+            return;
+          }
+
+          const id = kodeToId[kodeRaw];
+          if (!id) {
+            gagal++;
+            errors.push(`Baris ${idx + 2}: kode "${kodeRaw}" tidak ditemukan di kategori ini`);
+            return;
+          }
+
+          const nilai = parseFloat(nilaiRaw);
+          if (isNaN(nilai)) {
+            gagal++;
+            errors.push(`Baris ${idx + 2}: nilai tidak valid`);
+            return;
+          }
+
+          // Delta: pakai dari file kalau ada, else hitung dari tahun lalu
+          let delta = 0;
+          const deltaParsed = parseFloat(deltaRaw);
+          if (!isNaN(deltaParsed) && String(deltaRaw).trim() !== "") {
+            delta = deltaParsed;
+          } else if (dataPrevObj[id] !== undefined) {
+            delta = nilai - (dataPrevObj[id].nilai ?? 0);
+          }
+
+          updates[`data/${kategori}/${tahun}/${id}`] = {
+            nilai,
+            delta,
+            updatedAt: Date.now(),
+            updatedBy: auth.currentUser.uid
+          };
+          sukses++;
+        });
+
+        if (sukses === 0) {
+          showToast(`❌ Tidak ada data valid. ${gagal} baris gagal.`, "error");
+          if (errors.length > 0) {
+            statusInfo.className = "status-info status-warning";
+            statusInfo.innerHTML = "❌ Gagal import:<br>" + errors.slice(0, 5).join("<br>") +
+              (errors.length > 5 ? `<br>... dan ${errors.length - 5} lagi` : "");
+            statusInfo.style.display = "block";
+          }
+          return;
+        }
+
+        // Simpan ke Firebase
+        await update(ref(db), updates);
+
+        showToast(`✅ ${sukses} data berhasil diimport${gagal > 0 ? `, ${gagal} gagal` : ""}`, "success");
+
+        statusInfo.className = "status-info status-success";
+        statusInfo.innerHTML = `✅ Import selesai: <b>${sukses}</b> sukses, <b>${gagal}</b> gagal` +
+          (errors.length > 0 ? `<br><small>${errors.slice(0, 5).join("<br>")}${errors.length > 5 ? `<br>... dan ${errors.length - 5} lagi` : ""}</small>` : "");
+        statusInfo.style.display = "block";
+
+        // Muat ulang tabel form
+        document.getElementById("btnLoad").click();
+
+      } catch (err) {
+        console.error(err);
+        showToast("Gagal membaca file: " + err.message, "error");
+      } finally {
+        // Reset input file agar bisa upload file yang sama lagi
+        e.target.value = "";
+      }
+    };
+
+    // ================================
+    // EVENT
+    // ================================
     selKategori.onchange = () => document.getElementById("btnLoad").click();
     selTahun.onchange = () => document.getElementById("btnLoad").click();
 
