@@ -74,11 +74,12 @@
       <table id="tabelIndikator" style="display:none;">
         <thead>
           <tr>
-            <th style="width: 100px;">Kode</th>
+            <th style="width: 80px;">Kode</th>
             <th>Nama Indikator</th>
-            <th style="width: 150px;">Satuan</th>
-            <th style="width: 100px;">Urutan</th>
-            <th style="width: 120px;">Aksi</th>
+            <th style="width: 120px;">Satuan</th>
+            <th style="width: 80px;">Urutan</th>
+            <th>Penjelasan</th>
+            <th style="width: 150px;">Aksi</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -99,6 +100,15 @@
           <input type="text" id="newIndSatuan" placeholder="misal: unit">
         </div>
         <button id="btnAddIndikator">+ Tambah Indikator</button>
+      </div>
+
+      <div class="form-group" style="flex-direction: column; align-items: stretch;">
+        <div>
+          <label>Penjelasan (opsional)</label>
+          <textarea id="newIndPenjelasan" rows="3"
+                    placeholder="Deskripsi singkat indikator ini..."
+                    style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;"></textarea>
+        </div>
       </div>
     </section>
   </main>
@@ -157,6 +167,33 @@
   </div>
 
   <!-- ============================================ -->
+  <!-- MODAL: EDIT PENJELASAN INDIKATOR              -->
+  <!-- ============================================ -->
+  <div id="modalEditPenjelasan" class="modal-overlay" style="display: none;">
+    <div class="modal-box" style="max-width: 500px;">
+      <h3>✏️ Edit Penjelasan Indikator</h3>
+
+      <div style="margin-bottom: 12px;">
+        <label style="font-size: 13px; font-weight: 600;">Kode & Nama</label>
+        <input type="text" id="editIndLabel" disabled
+               style="width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px; background: #f0f0f0; color: #757575;">
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label style="font-size: 13px; font-weight: 600;">Penjelasan</label>
+        <textarea id="editIndPenjelasan" rows="5"
+                  placeholder="Deskripsi singkat indikator ini..."
+                  style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModalEditPenjelasan()">Batal</button>
+        <button class="btn-confirm" id="btnSimpanPenjelasan" style="background: #4CAF50;">💾 Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================ -->
   <!-- SCRIPT                                        -->
   <!-- ============================================ -->
   <script type="module">
@@ -169,6 +206,7 @@
     const selKategoriInd = document.getElementById("selKategoriInd");
 
     let currentEditKatId = null;
+    let currentEditInd = null; // { kategoriId, kode }
 
     // ================================
     // PREVIEW ICON
@@ -182,12 +220,10 @@
         return;
       }
 
-      // Kalau URL
       if (val.startsWith("http://") || val.startsWith("https://")) {
         img.src = val;
         img.style.display = "block";
       } else {
-        // Kalau nama drawable — tidak bisa preview, coba pakai placeholder dari emoji
         img.style.display = "none";
       }
     };
@@ -227,7 +263,6 @@
           const div = document.createElement("div");
           div.className = "kategori-item";
 
-          // Preview icon di list
           let iconHtml = "";
           if (kat.icon && kat.icon.startsWith("http")) {
             iconHtml = `<img src="${escapeHtml(kat.icon)}"
@@ -260,7 +295,6 @@
           listKategori.appendChild(div);
         });
 
-        // Bind EDIT
         listKategori.querySelectorAll(".btn-edit-kat").forEach(btn => {
           btn.onclick = () => {
             const id = btn.dataset.id;
@@ -269,7 +303,6 @@
           };
         });
 
-        // Bind TOGGLE
         listKategori.querySelectorAll(".btn-toggle").forEach(btn => {
           btn.onclick = async () => {
             const id = btn.dataset.id;
@@ -280,7 +313,6 @@
           };
         });
 
-        // Bind HAPUS
         listKategori.querySelectorAll(".btn-danger").forEach(btn => {
           btn.onclick = async () => {
             const id = btn.dataset.id;
@@ -304,7 +336,6 @@
           };
         });
 
-        // Isi dropdown indikator
         selKategoriInd.innerHTML = "";
         arr.forEach(kat => {
           const opt = document.createElement("option");
@@ -333,7 +364,6 @@
       document.getElementById("editKatAktif").checked = kat.aktif !== false;
       document.getElementById("modalEditKategori").style.display = "flex";
 
-      // Preview icon
       previewIcon("editKatIcon", "editKatIconPreview");
     }
 
@@ -434,25 +464,33 @@
         if (inds.length === 0) {
           loading.style.display = "none";
           tabel.style.display = "table";
-          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;" class="muted">Belum ada indikator.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;" class="muted">Belum ada indikator.</td></tr>`;
           return;
         }
 
         inds.forEach(ind => {
+          const penjelasan = ind.penjelasan || "";
+          const penjelasanRingkas = penjelasan.length > 60
+            ? penjelasan.substring(0, 60) + "..."
+            : (penjelasan || "-");
+
           const tr = document.createElement("tr");
           tr.innerHTML = `
             <td><input type="text" value="${escapeHtml(ind.kode)}" data-field="kode"></td>
             <td><input type="text" value="${escapeHtml(ind.nama)}" data-field="nama"></td>
             <td><input type="text" value="${escapeHtml(ind.satuan || '')}" data-field="satuan"></td>
             <td><input type="number" value="${ind.urutan || 0}" data-field="urutan"></td>
+            <td class="muted" style="font-size: 12px;" title="${escapeHtml(penjelasan)}">${escapeHtml(penjelasanRingkas)}</td>
             <td>
               <button class="btn-save" data-id="${ind.id}" title="Simpan">💾</button>
+              <button class="btn-edit-penjelasan" data-id="${ind.id}" title="Edit Penjelasan">✏️</button>
               <button class="btn-danger btn-del" data-id="${ind.id}" data-nama="${escapeHtml(ind.nama)}" title="Hapus">🗑️</button>
             </td>
           `;
           tbody.appendChild(tr);
         });
 
+        // Simpan perubahan kode/nama/satuan/urutan
         tbody.querySelectorAll(".btn-save").forEach(btn => {
           btn.onclick = async () => {
             const id = btn.dataset.id;
@@ -474,6 +512,16 @@
           };
         });
 
+        // Edit penjelasan via modal
+        tbody.querySelectorAll(".btn-edit-penjelasan").forEach(btn => {
+          btn.onclick = () => {
+            const id = btn.dataset.id;
+            const ind = inds.find(x => x.id === id);
+            if (ind) openModalEditPenjelasan(kategoriId, ind);
+          };
+        });
+
+        // Hapus indikator
         tbody.querySelectorAll(".btn-del").forEach(btn => {
           btn.onclick = async () => {
             const id = btn.dataset.id;
@@ -498,6 +546,38 @@
     selKategoriInd.onchange = () => loadIndikator(selKategoriInd.value);
 
     // ================================
+    // MODAL EDIT PENJELASAN INDIKATOR
+    // ================================
+    function openModalEditPenjelasan(kategoriId, ind) {
+      currentEditInd = { kategoriId, kode: ind.id };
+      document.getElementById("editIndLabel").value = `${ind.kode || ind.id} - ${ind.nama || ""}`;
+      document.getElementById("editIndPenjelasan").value = ind.penjelasan || "";
+      document.getElementById("modalEditPenjelasan").style.display = "flex";
+    }
+
+    window.closeModalEditPenjelasan = () => {
+      document.getElementById("modalEditPenjelasan").style.display = "none";
+      currentEditInd = null;
+    };
+
+    document.getElementById("btnSimpanPenjelasan").onclick = async () => {
+      if (!currentEditInd) return;
+
+      const penjelasan = document.getElementById("editIndPenjelasan").value.trim();
+
+      try {
+        await update(ref(db, `indikator/${currentEditInd.kategoriId}/${currentEditInd.kode}`), {
+          penjelasan
+        });
+        showToast("Penjelasan indikator diperbarui", "success");
+        closeModalEditPenjelasan();
+        loadIndikator(currentEditInd.kategoriId);
+      } catch (e) {
+        showToast("Gagal simpan: " + e.message, "error");
+      }
+    };
+
+    // ================================
     // TAMBAH INDIKATOR
     // ================================
     document.getElementById("btnAddIndikator").onclick = async () => {
@@ -505,6 +585,7 @@
       const kode = document.getElementById("newIndKode").value.trim().toUpperCase();
       const nama = document.getElementById("newIndNama").value.trim();
       const satuan = document.getElementById("newIndSatuan").value.trim();
+      const penjelasan = document.getElementById("newIndPenjelasan").value.trim();
 
       if (!kategori) { showToast("Pilih kategori dulu", "warning"); return; }
       if (!kode || !nama) { showToast("Isi kode dan nama", "warning"); return; }
@@ -521,13 +602,14 @@
       });
 
       await set(ref(db, `indikator/${kategori}/${kode}`), {
-        kode, nama, satuan, urutan: maxUrut + 1
+        kode, nama, satuan, urutan: maxUrut + 1, penjelasan
       });
 
       showToast(`Indikator "${nama}" ditambahkan`, "success");
       document.getElementById("newIndKode").value = "";
       document.getElementById("newIndNama").value = "";
       document.getElementById("newIndSatuan").value = "";
+      document.getElementById("newIndPenjelasan").value = "";
       loadIndikator(kategori);
     };
 
