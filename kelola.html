@@ -17,15 +17,11 @@
   </header>
 
   <main>
-    <!-- TAB NAVIGASI -->
     <div class="tabs">
       <button class="tab-btn active" data-tab="kategori">📂 Kategori</button>
       <button class="tab-btn" data-tab="indikator">📊 Indikator</button>
     </div>
 
-    <!-- ============================================ -->
-    <!-- TAB: KATEGORI                                 -->
-    <!-- ============================================ -->
     <section id="tab-kategori" class="tab-content active">
       <h3>Daftar Kategori</h3>
       <div id="listKategori" class="kategori-list">Memuat...</div>
@@ -58,9 +54,6 @@
       </div>
     </section>
 
-    <!-- ============================================ -->
-    <!-- TAB: INDIKATOR                                -->
-    <!-- ============================================ -->
     <section id="tab-indikator" class="tab-content">
       <div class="form-group">
         <div>
@@ -113,9 +106,7 @@
     </section>
   </main>
 
-  <!-- ============================================ -->
-  <!-- MODAL: EDIT KATEGORI                          -->
-  <!-- ============================================ -->
+  <!-- MODAL EDIT KATEGORI -->
   <div id="modalEditKategori" class="modal-overlay" style="display: none;">
     <div class="modal-box" style="max-width: 500px;">
       <h3>✏️ Edit Kategori</h3>
@@ -166,9 +157,7 @@
     </div>
   </div>
 
-  <!-- ============================================ -->
-  <!-- MODAL: EDIT PENJELASAN INDIKATOR              -->
-  <!-- ============================================ -->
+  <!-- MODAL EDIT PENJELASAN INDIKATOR -->
   <div id="modalEditPenjelasan" class="modal-overlay" style="display: none;">
     <div class="modal-box" style="max-width: 500px;">
       <h3>✏️ Edit Penjelasan Indikator</h3>
@@ -193,9 +182,6 @@
     </div>
   </div>
 
-  <!-- ============================================ -->
-  <!-- SCRIPT                                        -->
-  <!-- ============================================ -->
   <script type="module">
     import { db } from "./js/firebase-config.js";
     import { ref, get, set, remove, update } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
@@ -208,9 +194,6 @@
     let currentEditKatId = null;
     let currentEditInd = null; // { kategoriId, kode }
 
-    // ================================
-    // PREVIEW ICON
-    // ================================
     window.previewIcon = function(inputId, previewId) {
       const val = document.getElementById(inputId).value.trim();
       const img = document.getElementById(previewId);
@@ -228,9 +211,6 @@
       }
     };
 
-    // ================================
-    // TAB NAVIGASI
-    // ================================
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.onclick = () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -240,9 +220,6 @@
       };
     });
 
-    // ================================
-    // LOAD KATEGORI
-    // ================================
     async function loadKategori() {
       listKategori.innerHTML = "<p class='muted'>Memuat...</p>";
 
@@ -352,9 +329,6 @@
       }
     }
 
-    // ================================
-    // MODAL EDIT KATEGORI
-    // ================================
     function openModalEditKategori(kat) {
       currentEditKatId = kat.id;
       document.getElementById("editKatId").value = kat.id;
@@ -397,9 +371,6 @@
       }
     };
 
-    // ================================
-    // TAMBAH KATEGORI
-    // ================================
     document.getElementById("btnAddKategori").onclick = async () => {
       const id = document.getElementById("newKatId").value.trim().toLowerCase();
       const nama = document.getElementById("newKatNama").value.trim();
@@ -443,9 +414,6 @@
       loadKategori();
     };
 
-    // ================================
-    // LOAD INDIKATOR
-    // ================================
     async function loadIndikator(kategoriId) {
       const tabel = document.getElementById("tabelIndikator");
       const tbody = tabel.querySelector("tbody");
@@ -490,7 +458,6 @@
           tbody.appendChild(tr);
         });
 
-        // Simpan perubahan kode/nama/satuan/urutan
         tbody.querySelectorAll(".btn-save").forEach(btn => {
           btn.onclick = async () => {
             const id = btn.dataset.id;
@@ -512,7 +479,6 @@
           };
         });
 
-        // Edit penjelasan via modal
         tbody.querySelectorAll(".btn-edit-penjelasan").forEach(btn => {
           btn.onclick = () => {
             const id = btn.dataset.id;
@@ -521,7 +487,6 @@
           };
         });
 
-        // Hapus indikator
         tbody.querySelectorAll(".btn-del").forEach(btn => {
           btn.onclick = async () => {
             const id = btn.dataset.id;
@@ -545,9 +510,6 @@
 
     selKategoriInd.onchange = () => loadIndikator(selKategoriInd.value);
 
-    // ================================
-    // MODAL EDIT PENJELASAN INDIKATOR
-    // ================================
     function openModalEditPenjelasan(kategoriId, ind) {
       currentEditInd = { kategoriId, kode: ind.id };
       document.getElementById("editIndLabel").value = `${ind.kode || ind.id} - ${ind.nama || ""}`;
@@ -561,25 +523,27 @@
     };
 
     document.getElementById("btnSimpanPenjelasan").onclick = async () => {
-      if (!currentEditInd) return;
-
+      // ★ SIMPAN KE VARIABEL LOKAL DULU sebelum closeModal (yang men-null-kan currentEditInd)
+      if (!currentEditInd) {
+        showToast("Data indikator tidak ditemukan", "error");
+        return;
+      }
+      const kategoriId = currentEditInd.kategoriId;
+      const kode = currentEditInd.kode;
       const penjelasan = document.getElementById("editIndPenjelasan").value.trim();
 
       try {
-        await update(ref(db, `indikator/${currentEditInd.kategoriId}/${currentEditInd.kode}`), {
+        await update(ref(db, `indikator/${kategoriId}/${kode}`), {
           penjelasan
         });
         showToast("Penjelasan indikator diperbarui", "success");
         closeModalEditPenjelasan();
-        loadIndikator(currentEditInd.kategoriId);
+        loadIndikator(kategoriId); // ★ pakai variabel lokal, bukan currentEditInd
       } catch (e) {
         showToast("Gagal simpan: " + e.message, "error");
       }
     };
 
-    // ================================
-    // TAMBAH INDIKATOR
-    // ================================
     document.getElementById("btnAddIndikator").onclick = async () => {
       const kategori = selKategoriInd.value;
       const kode = document.getElementById("newIndKode").value.trim().toUpperCase();
@@ -613,9 +577,6 @@
       loadIndikator(kategori);
     };
 
-    // ================================
-    // HELPER
-    // ================================
     function escapeHtml(str) {
       if (str === null || str === undefined) return "";
       return String(str)
