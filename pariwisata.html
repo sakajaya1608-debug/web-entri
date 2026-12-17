@@ -20,12 +20,10 @@
   </header>
 
   <main>
-    <!-- INFO -->
     <div class="status-info status-success" style="margin-bottom: 16px;">
       📍 Kelola data objek wisata OKU Selatan. Data ini akan tampil di aplikasi Android pada menu <b>Pariwisata</b>.
     </div>
 
-    <!-- TOOLBAR -->
     <div class="form-group">
       <div style="flex: 1;">
         <label>Cari (nama / kategori / alamat)</label>
@@ -37,16 +35,13 @@
       <button id="btnRefresh" class="btn-secondary">🔄 Refresh</button>
     </div>
 
-    <!-- INPUT FILE (hidden) -->
     <input type="file" id="fileInput" accept=".xlsx,.xls" style="display: none;">
 
-    <!-- INFO JUMLAH -->
     <div class="status-info" style="background: #E3F2FD; color: #1976D2;">
       <b id="totalCount">0</b> objek wisata terdaftar
       <span id="filteredCount" style="margin-left: 8px;"></span>
     </div>
 
-    <!-- LOADING -->
     <div id="loading" class="loading" style="display: none;">Memuat...</div>
 
     <!-- TABEL -->
@@ -84,6 +79,7 @@
       </div>
     </div>
 
+    <!-- Empty state hanya untuk "belum ada data sama sekali" -->
     <div id="emptyState" style="display: none; text-align: center; padding: 48px; color: #757575;">
       <p style="font-size: 48px;">🏞️</p>
       <p>Belum ada data wisata</p>
@@ -146,20 +142,13 @@
     import { showToast, confirmDialog } from "./js/ui-helper.js";
     import "./js/auth-guard.js";
 
-    // ================================
-    // STATE
-    // ================================
     let allWisata = [];
     let filteredWisata = [];
     let currentEditId = null;
 
-    // Pagination
     const PER_PAGE = 10;
     let currentPage = 1;
 
-    // ================================
-    // LOAD DATA
-    // ================================
     async function loadWisata() {
       document.getElementById("loading").style.display = "block";
       document.getElementById("tabelWisata").style.display = "none";
@@ -176,7 +165,6 @@
         document.getElementById("loading").style.display = "none";
         document.getElementById("totalCount").textContent = allWisata.length;
 
-        // Isi datalist kategori
         const kategoriSet = new Set();
         allWisata.forEach(w => { if (w.kategori) kategoriSet.add(w.kategori); });
         const datalist = document.getElementById("kategoriList");
@@ -195,9 +183,6 @@
       }
     }
 
-    // ================================
-    // FILTER (global + per kolom)
-    // ================================
     function applyFilters() {
       const keyword = (document.getElementById("searchInput").value || "").toLowerCase().trim();
       const fNama = (document.getElementById("filterNama").value || "").toLowerCase().trim();
@@ -211,13 +196,10 @@
         const alamat = (w.alamat || "").toLowerCase();
         const koordinat = `${w.latitude ?? ""},${w.longitude ?? ""}`.toLowerCase();
 
-        // Global search: cocok di nama / kategori / alamat
         if (keyword) {
           const cocokGlobal = nama.includes(keyword) || kategori.includes(keyword) || alamat.includes(keyword);
           if (!cocokGlobal) return false;
         }
-
-        // Filter per kolom
         if (fNama && !nama.includes(fNama)) return false;
         if (fKategori && !kategori.includes(fKategori)) return false;
         if (fAlamat && !alamat.includes(fAlamat)) return false;
@@ -226,14 +208,14 @@
         return true;
       });
 
-      // Reset ke halaman 1 setiap filter berubah
       currentPage = 1;
       renderTable();
     }
 
-    // ================================
-    // RENDER TABEL (dengan pagination)
-    // ================================
+    // ==================================================
+    // RENDER TABEL — header & filter SELALU tampil
+    // jika sudah ada data (allWisata > 0), meski hasil 0
+    // ==================================================
     function renderTable() {
       const tbody = document.querySelector("#tabelWisata tbody");
       const tabel = document.getElementById("tabelWisata");
@@ -243,11 +225,31 @@
 
       tbody.innerHTML = "";
 
-      if (filteredWisata.length === 0) {
+      // Belum ada data sama sekali di Firebase → tampil emptyState, sembunyikan tabel
+      if (allWisata.length === 0) {
         tabel.style.display = "none";
         pagination.style.display = "none";
         emptyState.style.display = "block";
-        filteredCountEl.textContent = allWisata.length > 0 ? "(0 cocok dengan filter)" : "";
+        filteredCountEl.textContent = "";
+        return;
+      }
+
+      // Sudah ada data → tabel (header + filter row) SELALU tampil
+      tabel.style.display = "table";
+      emptyState.style.display = "none";
+      filteredCountEl.textContent = `(${filteredWisata.length} cocok dengan filter)`;
+
+      // Tidak ada yang cocok filter → isi tbody dengan pesan, header/filter tetap tampil
+      if (filteredWisata.length === 0) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td colspan="6" style="text-align:center; padding: 24px; color: #757575;">
+            🔍 Tidak ada data yang cocok dengan filter.<br>
+            <small>Ubah atau klik <b>Reset</b> pada baris filter.</small>
+          </td>
+        `;
+        tbody.appendChild(tr);
+        pagination.style.display = "none";
         return;
       }
 
@@ -258,10 +260,7 @@
       const end = Math.min(start + PER_PAGE, filteredWisata.length);
       const pageData = filteredWisata.slice(start, end);
 
-      tabel.style.display = "table";
-      emptyState.style.display = "none";
       pagination.style.display = "flex";
-      filteredCountEl.textContent = `(${filteredWisata.length} cocok)`;
 
       pageData.forEach((w, idx) => {
         const nomor = start + idx + 1;
@@ -301,33 +300,21 @@
         };
       });
 
-      // Update pagination UI
-      document.getElementById("pageInfo").textContent = `Hal ${currentPage} / ${totalPages} — ${filteredWisata.length} data`;
+      document.getElementById("pageInfo").textContent =
+        `Hal ${currentPage} / ${totalPages} — ${filteredWisata.length} data`;
       document.getElementById("btnPrev").disabled = currentPage <= 1;
       document.getElementById("btnNext").disabled = currentPage >= totalPages;
     }
 
-    // ================================
-    // PAGINATION BUTTONS
-    // ================================
     document.getElementById("btnPrev").onclick = () => {
-      if (currentPage > 1) {
-        currentPage--;
-        renderTable();
-      }
+      if (currentPage > 1) { currentPage--; renderTable(); }
     };
 
     document.getElementById("btnNext").onclick = () => {
       const totalPages = Math.max(1, Math.ceil(filteredWisata.length / PER_PAGE));
-      if (currentPage < totalPages) {
-        currentPage++;
-        renderTable();
-      }
+      if (currentPage < totalPages) { currentPage++; renderTable(); }
     };
 
-    // ================================
-    // MODAL TAMBAH/EDIT
-    // ================================
     function openModalWisata(isEdit, data = null) {
       document.getElementById("modalWisata").style.display = "flex";
       document.getElementById("modalTitle").textContent = isEdit ? "Edit Wisata" : "Tambah Wisata";
@@ -403,9 +390,6 @@
     document.getElementById("btnTambah").onclick = () => openModalWisata(false);
     document.getElementById("btnRefresh").onclick = () => loadWisata();
 
-    // ================================
-    // UPLOAD / DOWNLOAD TEMPLATE EXCEL
-    // ================================
     document.getElementById("btnDownloadTemplate").onclick = () => {
       const rows = [
         ["nama", "kategori", "alamat", "latitude", "longitude", "deskripsi", "foto"],
@@ -468,9 +452,6 @@
       }
     };
 
-    // ================================
-    // EVENT FILTER
-    // ================================
     document.getElementById("searchInput").addEventListener("input", applyFilters);
     document.getElementById("filterNama").addEventListener("input", applyFilters);
     document.getElementById("filterKategori").addEventListener("input", applyFilters);
@@ -486,9 +467,6 @@
       applyFilters();
     };
 
-    // ================================
-    // HELPER
-    // ================================
     function escapeHtml(str) {
       if (!str) return "";
       return String(str)
