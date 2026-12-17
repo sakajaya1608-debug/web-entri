@@ -43,6 +43,7 @@
     <!-- INFO JUMLAH -->
     <div class="status-info" style="background: #E3F2FD; color: #1976D2;">
       <b id="totalCount">0</b> objek wisata terdaftar
+      <span id="filteredCount" style="margin-left: 8px;"></span>
     </div>
 
     <!-- LOADING -->
@@ -59,9 +60,29 @@
           <th style="width: 140px;">Koordinat</th>
           <th style="width: 120px;">Aksi</th>
         </tr>
+        <!-- BARIS FILTER PER KOLOM -->
+        <tr class="filter-row">
+          <th></th>
+          <th><input type="text" id="filterNama" placeholder="Filter nama..." class="filter-input"></th>
+          <th><input type="text" id="filterKategori" placeholder="Filter kategori..." class="filter-input"></th>
+          <th><input type="text" id="filterAlamat" placeholder="Filter alamat..." class="filter-input"></th>
+          <th><input type="text" id="filterKoordinat" placeholder="Filter koordinat..." class="filter-input"></th>
+          <th>
+            <button id="btnResetFilter" class="btn-secondary" style="padding: 4px 8px; font-size: 11px;">Reset</button>
+          </th>
+        </tr>
       </thead>
       <tbody></tbody>
     </table>
+
+    <!-- PAGINATION -->
+    <div id="pagination" class="aksi-bar" style="display: none; margin-top: 12px;">
+      <span id="pageInfo" class="muted">Hal 1 / 1</span>
+      <div style="display: flex; gap: 8px;">
+        <button id="btnPrev" class="btn-secondary" style="padding: 6px 14px;">← Prev</button>
+        <button id="btnNext" class="btn-secondary" style="padding: 6px 14px;">Next →</button>
+      </div>
+    </div>
 
     <div id="emptyState" style="display: none; text-align: center; padding: 48px; color: #757575;">
       <p style="font-size: 48px;">🏞️</p>
@@ -70,9 +91,7 @@
     </div>
   </main>
 
-  <!-- ================================================ -->
-  <!-- MODAL: FORM TAMBAH/EDIT WISATA                   -->
-  <!-- ================================================ -->
+  <!-- MODAL: FORM TAMBAH/EDIT WISATA -->
   <div id="modalWisata" class="modal-overlay" style="display: none;">
     <div class="modal-box" style="max-width: 500px; max-height: 90vh; overflow-y: auto;">
       <h3 id="modalTitle">Tambah Wisata</h3>
@@ -121,9 +140,6 @@
     </div>
   </div>
 
-  <!-- ================================================ -->
-  <!-- SCRIPT                                            -->
-  <!-- ================================================ -->
   <script type="module">
     import { db } from "./js/firebase-config.js";
     import { ref, get, set, remove, update } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
@@ -134,7 +150,12 @@
     // STATE
     // ================================
     let allWisata = [];
+    let filteredWisata = [];
     let currentEditId = null;
+
+    // Pagination
+    const PER_PAGE = 10;
+    let currentPage = 1;
 
     // ================================
     // LOAD DATA
@@ -143,6 +164,7 @@
       document.getElementById("loading").style.display = "block";
       document.getElementById("tabelWisata").style.display = "none";
       document.getElementById("emptyState").style.display = "none";
+      document.getElementById("pagination").style.display = "none";
 
       try {
         const snapshot = await get(ref(db, "pariwisata"));
@@ -165,7 +187,7 @@
           datalist.appendChild(opt);
         });
 
-        renderTable();
+        applyFilters();
       } catch (e) {
         console.error(e);
         document.getElementById("loading").style.display = "none";
@@ -174,46 +196,82 @@
     }
 
     // ================================
-    // RENDER TABEL
+    // FILTER (global + per kolom)
+    // ================================
+    function applyFilters() {
+      const keyword = (document.getElementById("searchInput").value || "").toLowerCase().trim();
+      const fNama = (document.getElementById("filterNama").value || "").toLowerCase().trim();
+      const fKategori = (document.getElementById("filterKategori").value || "").toLowerCase().trim();
+      const fAlamat = (document.getElementById("filterAlamat").value || "").toLowerCase().trim();
+      const fKoordinat = (document.getElementById("filterKoordinat").value || "").toLowerCase().trim();
+
+      filteredWisata = allWisata.filter(w => {
+        const nama = (w.nama || "").toLowerCase();
+        const kategori = (w.kategori || "").toLowerCase();
+        const alamat = (w.alamat || "").toLowerCase();
+        const koordinat = `${w.latitude ?? ""},${w.longitude ?? ""}`.toLowerCase();
+
+        // Global search: cocok di nama / kategori / alamat
+        if (keyword) {
+          const cocokGlobal = nama.includes(keyword) || kategori.includes(keyword) || alamat.includes(keyword);
+          if (!cocokGlobal) return false;
+        }
+
+        // Filter per kolom
+        if (fNama && !nama.includes(fNama)) return false;
+        if (fKategori && !kategori.includes(fKategori)) return false;
+        if (fAlamat && !alamat.includes(fAlamat)) return false;
+        if (fKoordinat && !koordinat.includes(fKoordinat)) return false;
+
+        return true;
+      });
+
+      // Reset ke halaman 1 setiap filter berubah
+      currentPage = 1;
+      renderTable();
+    }
+
+    // ================================
+    // RENDER TABEL (dengan pagination)
     // ================================
     function renderTable() {
-      const keyword = document.getElementById("searchInput").value.toLowerCase().trim();
       const tbody = document.querySelector("#tabelWisata tbody");
       const tabel = document.getElementById("tabelWisata");
       const emptyState = document.getElementById("emptyState");
-
-      const filtered = allWisata.filter(w => {
-        if (!keyword) return true;
-        return (w.nama || "").toLowerCase().includes(keyword) ||
-               (w.kategori || "").toLowerCase().includes(keyword) ||
-               (w.alamat || "").toLowerCase().includes(keyword);
-      });
+      const pagination = document.getElementById("pagination");
+      const filteredCountEl = document.getElementById("filteredCount");
 
       tbody.innerHTML = "";
 
-      if (filtered.length === 0) {
+      if (filteredWisata.length === 0) {
         tabel.style.display = "none";
+        pagination.style.display = "none";
         emptyState.style.display = "block";
+        filteredCountEl.textContent = allWisata.length > 0 ? "(0 cocok dengan filter)" : "";
         return;
       }
 
+      const totalPages = Math.max(1, Math.ceil(filteredWisata.length / PER_PAGE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const start = (currentPage - 1) * PER_PAGE;
+      const end = Math.min(start + PER_PAGE, filteredWisata.length);
+      const pageData = filteredWisata.slice(start, end);
+
       tabel.style.display = "table";
       emptyState.style.display = "none";
+      pagination.style.display = "flex";
+      filteredCountEl.textContent = `(${filteredWisata.length} cocok)`;
 
-      filtered.forEach((w, idx) => {
+      pageData.forEach((w, idx) => {
+        const nomor = start + idx + 1;
         const tr = document.createElement("tr");
-        const lat = w.latitude != null ? Number(w.latitude).toFixed(4) : "-";
-        const lng = w.longitude != null ? Number(w.longitude).toFixed(4) : "-";
-
         tr.innerHTML = `
-          <td>${idx + 1}</td>
-          <td>
-            <b>${escapeHtml(w.nama || "-")}</b>
-            ${w.deskripsi ? `<br><span style="font-size:11px;color:#757575;">${escapeHtml(w.deskripsi.substring(0, 80))}...</span>` : ""}
-          </td>
-          <td><span class="badge">${escapeHtml(w.kategori || "Umum")}</span></td>
-          <td style="font-size: 12px;">${escapeHtml(w.alamat || "-")}</td>
-          <td style="font-size: 11px; font-family: monospace;">${lat}, ${lng}</td>
+          <td>${nomor}</td>
+          <td><b>${escapeHtml(w.nama || "-")}</b></td>
+          <td>${escapeHtml(w.kategori || "-")}</td>
+          <td>${escapeHtml(w.alamat || "-")}</td>
+          <td style="font-size: 12px;">${w.latitude ?? "-"}, ${w.longitude ?? "-"}</td>
           <td>
             <button class="btn-save btn-edit" data-id="${w.id}" title="Edit">✏️</button>
             <button class="btn-danger btn-del" data-id="${w.id}" data-nama="${escapeHtml(w.nama)}" title="Hapus">🗑️</button>
@@ -222,12 +280,10 @@
         tbody.appendChild(tr);
       });
 
-      // Bind tombol edit
       tbody.querySelectorAll(".btn-edit").forEach(btn => {
         btn.onclick = () => editWisata(btn.dataset.id);
       });
 
-      // Bind tombol hapus
       tbody.querySelectorAll(".btn-del").forEach(btn => {
         btn.onclick = async () => {
           const id = btn.dataset.id;
@@ -244,7 +300,30 @@
           }
         };
       });
+
+      // Update pagination UI
+      document.getElementById("pageInfo").textContent = `Hal ${currentPage} / ${totalPages} — ${filteredWisata.length} data`;
+      document.getElementById("btnPrev").disabled = currentPage <= 1;
+      document.getElementById("btnNext").disabled = currentPage >= totalPages;
     }
+
+    // ================================
+    // PAGINATION BUTTONS
+    // ================================
+    document.getElementById("btnPrev").onclick = () => {
+      if (currentPage > 1) {
+        currentPage--;
+        renderTable();
+      }
+    };
+
+    document.getElementById("btnNext").onclick = () => {
+      const totalPages = Math.max(1, Math.ceil(filteredWisata.length / PER_PAGE));
+      if (currentPage < totalPages) {
+        currentPage++;
+        renderTable();
+      }
+    };
 
     // ================================
     // MODAL TAMBAH/EDIT
@@ -257,8 +336,8 @@
         document.getElementById("fNama").value = data.nama || "";
         document.getElementById("fKategori").value = data.kategori || "";
         document.getElementById("fAlamat").value = data.alamat || "";
-        document.getElementById("fLat").value = data.latitude || "";
-        document.getElementById("fLng").value = data.longitude || "";
+        document.getElementById("fLat").value = data.latitude ?? "";
+        document.getElementById("fLng").value = data.longitude ?? "";
         document.getElementById("fDeskripsi").value = data.deskripsi || "";
         document.getElementById("fFoto").value = data.foto || "";
         currentEditId = data.id;
@@ -276,6 +355,7 @@
 
     window.closeModalWisata = () => {
       document.getElementById("modalWisata").style.display = "none";
+      currentEditId = null;
     };
 
     function editWisata(id) {
@@ -284,7 +364,6 @@
       openModalWisata(true, data);
     }
 
-    // Simpan
     document.getElementById("btnSimpanWisata").onclick = async () => {
       const nama = document.getElementById("fNama").value.trim();
       const kategori = document.getElementById("fKategori").value.trim();
@@ -303,20 +382,14 @@
         return;
       }
 
-      const data = {
-        nama, kategori, alamat,
-        latitude: lat,
-        longitude: lng,
-        deskripsi,
-        foto
-      };
+      const data = { nama, kategori, alamat, latitude: lat, longitude: lng, deskripsi, foto };
 
       try {
         if (currentEditId) {
           await update(ref(db, `pariwisata/${currentEditId}`), data);
           showToast(`"${nama}" diperbarui`, "success");
         } else {
-          const newId = "wisata_" + Date.now();
+          const newId = "w_" + Date.now();
           await set(ref(db, `pariwisata/${newId}`), data);
           showToast(`"${nama}" ditambahkan`, "success");
         }
@@ -327,41 +400,25 @@
       }
     };
 
+    document.getElementById("btnTambah").onclick = () => openModalWisata(false);
+    document.getElementById("btnRefresh").onclick = () => loadWisata();
+
     // ================================
-    // DOWNLOAD TEMPLATE EXCEL
+    // UPLOAD / DOWNLOAD TEMPLATE EXCEL
     // ================================
     document.getElementById("btnDownloadTemplate").onclick = () => {
-      // Data template
-      const template = [
+      const rows = [
         ["nama", "kategori", "alamat", "latitude", "longitude", "deskripsi", "foto"],
-        ["Danau Ranau", "Wisata Alam", "Kec. Banding Agung, OKU Selatan", -4.8567, 103.9182, "Danau terbesar kedua di Sumatera", ""],
-        ["Air Terjun Subik", "Wisata Alam", "Kec. Warkuk Ranau Selatan", -4.8123, 103.9456, "Air terjun 30 meter", ""],
-        ["Rumah Adat Ranau", "Wisata Budaya", "Kec. Banding Agung", -4.8500, 103.9200, "Rumah adat suku Ranau", ""]
+        ["Danau Ranau", "Wisata Alam", "Kec. Banding Agung", -4.8567, 103.9182, "Danau indah", "https://contoh.com/foto.jpg"]
       ];
-
-      const ws = XLSX.utils.aoa_to_sheet(template);
-
-      // Set lebar kolom
-      ws['!cols'] = [
-        { wch: 25 }, // nama
-        { wch: 20 }, // kategori
-        { wch: 40 }, // alamat
-        { wch: 12 }, // latitude
-        { wch: 12 }, // longitude
-        { wch: 50 }, // deskripsi
-        { wch: 30 }  // foto
-      ];
-
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = [{ wch: 30 }, { wch: 18 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 40 }, { wch: 40 }];
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Template Pariwisata");
-
-      XLSX.writeFile(wb, "template_pariwisata_okuselatan.xlsx");
-      showToast("Template berhasil diunduh", "success");
+      XLSX.utils.book_append_sheet(wb, ws, "TemplateWisata");
+      XLSX.writeFile(wb, "Template_Pariwisata.xlsx");
+      showToast("✅ Template diunduh", "success");
     };
 
-    // ================================
-    // UPLOAD EXCEL
-    // ================================
     document.getElementById("btnUpload").onclick = () => {
       document.getElementById("fileInput").click();
     };
@@ -369,101 +426,65 @@
     document.getElementById("fileInput").onchange = async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      try {
+        const data = await file.arrayBuffer();
+        const workbook = XLSX.read(data, { type: "array" });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
 
-      document.getElementById("loading").style.display = "block";
-      document.getElementById("loading").textContent = "Membaca file Excel...";
-
-      const reader = new FileReader();
-      reader.onload = async (evt) => {
-        try {
-          const data = new Uint8Array(evt.target.result);
-          const workbook = XLSX.read(data, { type: "array" });
-          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-          const rows = XLSX.utils.sheet_to_json(firstSheet);
-
-          if (rows.length === 0) {
-            showToast("File Excel kosong", "warning");
-            document.getElementById("loading").style.display = "none";
-            return;
-          }
-
-          document.getElementById("loading").textContent = `Memproses ${rows.length} baris...`;
-
-          const ok = await confirmDialog(
-            `Akan mengimpor <b>${rows.length}</b> objek wisata.<br><br>
-             Data yang sudah ada dengan nama sama akan ditimpa.<br><br>
-             Lanjutkan?`,
-            "Konfirmasi Import"
-          );
-
-          if (!ok) {
-            document.getElementById("loading").style.display = "none";
-            document.getElementById("fileInput").value = "";
-            return;
-          }
-
-          let success = 0;
-          let failed = 0;
-
-          for (const row of rows) {
-            try {
-              const nama = String(row.nama || "").trim();
-              if (!nama) { failed++; continue; }
-
-              const data = {
-                nama: nama,
-                kategori: String(row.kategori || "Umum").trim(),
-                alamat: String(row.alamat || "").trim(),
-                latitude: parseFloat(row.latitude) || 0,
-                longitude: parseFloat(row.longitude) || 0,
-                deskripsi: String(row.deskripsi || "").trim(),
-                foto: String(row.foto || "").trim()
-              };
-
-              // Cek apakah sudah ada wisata dengan nama sama
-              const existing = allWisata.find(w =>
-                (w.nama || "").toLowerCase() === nama.toLowerCase());
-
-              if (existing) {
-                // Update
-                await update(ref(db, `pariwisata/${existing.id}`), data);
-              } else {
-                // Insert baru
-                const newId = "wisata_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5);
-                await set(ref(db, `pariwisata/${newId}`), data);
-              }
-              success++;
-            } catch (err) {
-              console.error("Gagal import baris:", row, err);
-              failed++;
-            }
-          }
-
-          document.getElementById("loading").style.display = "none";
-          document.getElementById("fileInput").value = "";
-
-          showToast(
-            `Import selesai: ${success} berhasil, ${failed} gagal`,
-            failed > 0 ? "warning" : "success"
-          );
-          loadWisata();
-
-        } catch (err) {
-          console.error(err);
-          document.getElementById("loading").style.display = "none";
-          document.getElementById("fileInput").value = "";
-          showToast("Gagal baca file: " + err.message, "error");
+        if (json.length === 0) { showToast("File kosong", "warning"); return; }
+        if (!("nama" in json[0]) || !("kategori" in json[0])) {
+          showToast("Template tidak valid: harus ada kolom 'nama' dan 'kategori'", "error");
+          return;
         }
-      };
-      reader.readAsArrayBuffer(file);
+
+        let sukses = 0, gagal = 0;
+        for (let i = 0; i < json.length; i++) {
+          const row = json[i];
+          const nama = String(row.nama || "").trim();
+          const kategori = String(row.kategori || "").trim();
+          const alamat = String(row.alamat || "").trim();
+          const lat = parseFloat(row.latitude);
+          const lng = parseFloat(row.longitude);
+          const deskripsi = String(row.deskripsi || "").trim();
+          const foto = String(row.foto || "").trim();
+
+          if (!nama || !kategori || isNaN(lat) || isNaN(lng)) { gagal++; continue; }
+
+          const newId = "w_" + Date.now() + "_" + i;
+          await set(ref(db, `pariwisata/${newId}`), {
+            nama, kategori, alamat, latitude: lat, longitude: lng, deskripsi, foto
+          });
+          sukses++;
+        }
+
+        showToast(`✅ ${sukses} wisata diimport${gagal > 0 ? `, ${gagal} gagal` : ""}`, "success");
+        loadWisata();
+      } catch (err) {
+        console.error(err);
+        showToast("Gagal membaca file: " + err.message, "error");
+      } finally {
+        e.target.value = "";
+      }
     };
 
     // ================================
-    // EVENT LISTENER
+    // EVENT FILTER
     // ================================
-    document.getElementById("btnTambah").onclick = () => openModalWisata(false);
-    document.getElementById("btnRefresh").onclick = () => loadWisata();
-    document.getElementById("searchInput").addEventListener("input", renderTable);
+    document.getElementById("searchInput").addEventListener("input", applyFilters);
+    document.getElementById("filterNama").addEventListener("input", applyFilters);
+    document.getElementById("filterKategori").addEventListener("input", applyFilters);
+    document.getElementById("filterAlamat").addEventListener("input", applyFilters);
+    document.getElementById("filterKoordinat").addEventListener("input", applyFilters);
+
+    document.getElementById("btnResetFilter").onclick = () => {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("filterNama").value = "";
+      document.getElementById("filterKategori").value = "";
+      document.getElementById("filterAlamat").value = "";
+      document.getElementById("filterKoordinat").value = "";
+      applyFilters();
+    };
 
     // ================================
     // HELPER
@@ -471,16 +492,11 @@
     function escapeHtml(str) {
       if (!str) return "";
       return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
     }
 
-    // ================================
-    // INIT
-    // ================================
     loadWisata();
   </script>
 </body>
