@@ -127,12 +127,14 @@
         <h3>📞 Kelola Kontak Penting</h3>
         <p>Kelola nomor darurat, alamat, website</p>
       </a>
+
       <!-- MENU BARU: KELOLA PROFIL -->
       <a href="profile.html" class="card">
         <h3>👤 Kelola Profil</h3>
         <p>Ubah email, website, instansi, alamat, versi, logo pengembang</p>
       </a>
-      <!-- MENU BARU: KIRIM NOTIFIKASI -->
+
+      <!-- MENU: KIRIM NOTIFIKASI -->
       <a href="kirim_notifikasi.html" class="card">
         <h3>🔔 Kirim Notifikasi</h3>
         <p>Kirim push notification ke semua pengguna</p>
@@ -152,7 +154,7 @@
     async function loadStats() {
       try {
         const [
-          katSnap, indSnap, dataSnap, 
+          katSnap, indSnap, dataSnap,
           wisataSnap, menuSnap, pejabatSnap, kontakSnap
         ] = await Promise.all([
           get(ref(db, "kategori")),
