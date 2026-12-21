@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kelola Visi & Misi - SAKA BERJAYA</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>Kelola Visi & Misi OKU Selatan</h1>
+    <div class="user-info">
+      <a href="dashboard.html">← Dashboard</a>
+      <span id="userEmail">-</span>
+      <button onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="status-info status-success" style="margin-bottom: 16px;">
+      🎯 Kelola isi <b>Visi & Misi Kabupaten OKU Selatan</b> yang tampil di aplikasi Android.
+    </div>
+
+    <div id="loading" class="loading" style="display:none;">Memuat...</div>
+
+    <div class="form-group" style="flex-direction: column; align-items: stretch;">
+
+      <div style="margin-bottom: 12px;">
+        <label style="font-weight:600;">Visi *</label>
+        <textarea id="fVisi" rows="4"
+                  placeholder="BERSATU UNTUK OKU SELATAN MAJU, ADIL, AMAN, NYAMAN DAN SEJAHTERA “OKU SELATAN BERJAYA”"
+                  style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;"></textarea>
+      </div>
+
+      <h4 style="margin: 8px 0;">Misi (5 poin)</h4>
+
+      <div style="margin-bottom: 10px;">
+        <label style="font-weight:600;">Misi 1</label>
+        <textarea id="fMisi1" rows="3" style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;"></textarea>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <label style="font-weight:600;">Misi 2</label>
+        <textarea id="fMisi2" rows="3" style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;"></textarea>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <label style="font-weight:600;">Misi 3</label>
+        <textarea id="fMisi3" rows="3" style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;"></textarea>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <label style="font-weight:600;">Misi 4</label>
+        <textarea id="fMisi4" rows="3" style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;"></textarea>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <label style="font-weight:600;">Misi 5</label>
+        <textarea id="fMisi5" rows="3" style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;"></textarea>
+      </div>
+
+      <h4 style="margin: 12px 0 4px;">Foto Bupati & Wakil Bupati (opsional)</h4>
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <div style="flex:1;">
+          <label style="font-weight:600;">URL Foto Bupati</label>
+          <input type="url" id="fFoto1" placeholder="https://..."
+                 oninput="previewFoto('fFoto1','fFoto1Preview')"
+                 style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;">
+          <img id="fFoto1Preview" src="" alt="preview"
+               style="width:80px;height:80px;object-fit:contain;display:none;margin-top:6px;border:1px solid #ddd;border-radius:6px;padding:2px;"
+               onerror="this.style.display='none'">
+        </div>
+        <div style="flex:1;">
+          <label style="font-weight:600;">URL Foto Wakil Bupati</label>
+          <input type="url" id="fFoto2" placeholder="https://..."
+                 oninput="previewFoto('fFoto2','fFoto2Preview')"
+                 style="width:100%; padding:10px; margin-top:4px; border:1px solid #ddd; border-radius:6px;">
+          <img id="fFoto2Preview" src="" alt="preview"
+               style="width:80px;height:80px;object-fit:contain;display:none;margin-top:6px;border:1px solid #ddd;border-radius:6px;padding:2px;"
+               onerror="this.style.display='none'">
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button id="btnSimpan" class="btn-primary" style="flex:1;">💾 Simpan Visi & Misi</button>
+        <button id="btnRefresh" class="btn-secondary">🔄 Refresh</button>
+      </div>
+    </div>
+
+    <div id="statusInfo" class="status-info" style="display:none;"></div>
+  </main>
+
+  <script type="module">
+    import { db } from "./js/firebase-config.js";
+    import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+    import { showToast } from "./js/ui-helper.js";
+    import "./js/auth-guard.js";
+
+    const statusInfo = document.getElementById("statusInfo");
+
+    window.previewFoto = function(inputId, previewId) {
+      const val = document.getElementById(inputId).value.trim();
+      const img = document.getElementById(previewId);
+      if (!val) { img.style.display = "none"; return; }
+      if (val.startsWith("http://") || val.startsWith("https://")) {
+        img.src = val; img.style.display = "block";
+      } else { img.style.display = "none"; }
+    };
+
+    async function loadVisiMisi() {
+      document.getElementById("loading").style.display = "block";
+      try {
+        const snap = await get(ref(db, "visi_misi"));
+        const obj = snap.val() || {};
+
+        document.getElementById("fVisi").value = obj.visi || "";
+        document.getElementById("fMisi1").value = obj.misi1 || "";
+        document.getElementById("fMisi2").value = obj.misi2 || "";
+        document.getElementById("fMisi3").value = obj.misi3 || "";
+        document.getElementById("fMisi4").value = obj.misi4 || "";
+        document.getElementById("fMisi5").value = obj.misi5 || "";
+        document.getElementById("fFoto1").value = obj.foto1 || "";
+        document.getElementById("fFoto2").value = obj.foto2 || "";
+
+        previewFoto("fFoto1", "fFoto1Preview");
+        previewFoto("fFoto2", "fFoto2Preview");
+
+        statusInfo.className = "status-info status-success";
+        statusInfo.innerHTML = "✅ Data Visi & Misi dimuat dari Firebase.";
+        statusInfo.style.display = "block";
+      } catch (e) {
+        showToast("Gagal memuat: " + e.message, "error");
+      } finally {
+        document.getElementById("loading").style.display = "none";
+      }
+    }
+
+    document.getElementById("btnSimpan").onclick = async () => {
+      const visi = document.getElementById("fVisi").value.trim();
+      const misi1 = document.getElementById("fMisi1").value.trim();
+      const misi2 = document.getElementById("fMisi2").value.trim();
+      const misi3 = document.getElementById("fMisi3").value.trim();
+      const misi4 = document.getElementById("fMisi4").value.trim();
+      const misi5 = document.getElementById("fMisi5").value.trim();
+      const foto1 = document.getElementById("fFoto1").value.trim();
+      const foto2 = document.getElementById("fFoto2").value.trim();
+
+      if (!visi) {
+        showToast("Visi wajib diisi", "warning");
+        return;
+      }
+
+      try {
+        await set(ref(db, "visi_misi"), {
+          visi, misi1, misi2, misi3, misi4, misi5,
+          foto1, foto2,
+          updatedAt: Date.now()
+        });
+        showToast("✅ Visi & Misi berhasil disimpan", "success");
+        statusInfo.className = "status-info status-success";
+        statusInfo.innerHTML = `✅ Disimpan pada ${new Date().toLocaleString('id-ID')}`;
+        statusInfo.style.display = "block";
+      } catch (e) {
+        showToast("Gagal simpan: " + e.message, "error");
+      }
+    };
+
+    document.getElementById("btnRefresh").onclick = () => loadVisiMisi();
+
+    loadVisiMisi();
+  </script>
+</body>
+</html>
