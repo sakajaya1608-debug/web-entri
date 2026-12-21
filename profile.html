@@ -18,23 +18,23 @@
 
   <main>
     <div class="status-info status-success" style="margin-bottom: 16px;">
-      👤 Ubah informasi yang tampil di halaman <b>Profil</b> aplikasi Android
-      (email, website, instansi, alamat, deskripsi, versi, build date) serta logo pengembang.
+      👤 Ubah informasi yang tampil di halaman <b>Profil</b> aplikasi Android.
+      Untuk email & website, Anda dapat mengisi <b>lebih dari satu</b> — pisahkan dengan koma atau baris baru.
     </div>
 
     <div id="loading" class="loading" style="display: none;">Memuat...</div>
 
     <div class="form-group" style="flex-direction: column; align-items: stretch;">
       <div style="margin-bottom: 12px;">
-        <label style="font-weight: 600;">Email *</label>
-        <input type="email" id="fEmail" placeholder="bps1604@bps.go.id"
-               style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;">
+        <label style="font-weight: 600;">Email (boleh lebih dari 1, pisahkan koma / baris baru) *</label>
+        <textarea id="fEmail" rows="3" placeholder="bps1604@bps.go.id&#10;info@okuselatankab.go.id"
+                  style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;"></textarea>
       </div>
 
       <div style="margin-bottom: 12px;">
-        <label style="font-weight: 600;">Website *</label>
-        <input type="url" id="fWebsite" placeholder="https://okuselatankab.bps.go.id"
-               style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;">
+        <label style="font-weight: 600;">Website (boleh lebih dari 1, pisahkan koma / baris baru) *</label>
+        <textarea id="fWebsite" rows="3" placeholder="https://okuselatankab.bps.go.id&#10;https://okuselatankab.go.id"
+                  style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;"></textarea>
       </div>
 
       <div style="margin-bottom: 12px;">
@@ -55,6 +55,13 @@
                   style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;"></textarea>
       </div>
 
+      <div style="margin-bottom: 12px;">
+        <label style="font-weight: 600;">Pengembang</label>
+        <input type="text" id="fPengembang"
+               placeholder="Bapperida Kabupaten OKU Selatan & BPS Kabupaten OKU Selatan"
+               style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;">
+      </div>
+
       <div style="display: flex; gap: 8px; margin-bottom: 12px;">
         <div style="flex: 1;">
           <label style="font-weight: 600;">Versi Aplikasi</label>
@@ -68,10 +75,9 @@
         </div>
       </div>
 
-      <!-- LOGO PENGEMBANG -->
       <div style="display: flex; gap: 8px; margin-bottom: 12px;">
         <div style="flex: 1;">
-          <label style="font-weight: 600;">URL Logo Pemda (opsional)</label>
+          <label style="font-weight: 600;">URL Logo Pemda / Bapperida (opsional)</label>
           <input type="url" id="fLogoPemda" placeholder="https://raw.githubusercontent.com/.../pemda.png"
                  oninput="previewLogo('fLogoPemda','fLogoPemdaPreview')"
                  style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;">
@@ -91,6 +97,18 @@
                  style="width: 60px; height: 60px; object-fit: contain; display: none; border: 1px solid #ddd; border-radius: 4px; padding: 2px; background: #f9f9f9;"
                  onerror="this.style.display='none'">
           </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 12px;">
+        <label style="font-weight: 600;">URL Logo Aplikasi (opsional — untuk header Beranda)</label>
+        <input type="url" id="fLogoApp" placeholder="https://raw.githubusercontent.com/.../logoapp.png"
+               oninput="previewLogo('fLogoApp','fLogoAppPreview')"
+               style="width: 100%; padding: 10px; margin-top: 4px; border: 1px solid #ddd; border-radius: 6px;">
+        <div style="margin-top: 6px;">
+          <img id="fLogoAppPreview" src="" alt="preview"
+               style="width: 60px; height: 60px; object-fit: contain; display: none; border: 1px solid #ddd; border-radius: 4px; padding: 2px; background: #f9f9f9;"
+               onerror="this.style.display='none'">
         </div>
       </div>
 
@@ -131,13 +149,16 @@
         document.getElementById("fInstansi").value = obj.instansi || "";
         document.getElementById("fAlamat").value = obj.alamat || "";
         document.getElementById("fDeskripsi").value = obj.deskripsi || "";
+        document.getElementById("fPengembang").value = obj.pengembang || "";
         document.getElementById("fVersi").value = obj.versi || "";
         document.getElementById("fBuildDate").value = obj.buildDate || "";
         document.getElementById("fLogoPemda").value = obj.logoPemda || "";
         document.getElementById("fLogoBps").value = obj.logoBps || "";
+        document.getElementById("fLogoApp").value = obj.logoApp || "";
 
         previewLogo("fLogoPemda", "fLogoPemdaPreview");
         previewLogo("fLogoBps", "fLogoBpsPreview");
+        previewLogo("fLogoApp", "fLogoAppPreview");
 
         statusInfo.className = "status-info status-success";
         statusInfo.innerHTML = "✅ Data profil dimuat dari Firebase.";
@@ -155,10 +176,12 @@
       const instansi = document.getElementById("fInstansi").value.trim();
       const alamat = document.getElementById("fAlamat").value.trim();
       const deskripsi = document.getElementById("fDeskripsi").value.trim();
+      const pengembang = document.getElementById("fPengembang").value.trim();
       const versi = document.getElementById("fVersi").value.trim();
       const buildDate = document.getElementById("fBuildDate").value.trim();
       const logoPemda = document.getElementById("fLogoPemda").value.trim();
       const logoBps = document.getElementById("fLogoBps").value.trim();
+      const logoApp = document.getElementById("fLogoApp").value.trim();
 
       if (!email || !website) {
         showToast("Email dan Website wajib diisi", "warning");
@@ -167,8 +190,8 @@
 
       try {
         await set(ref(db, "profile"), {
-          email, website, instansi, alamat, deskripsi, versi, buildDate,
-          logoPemda, logoBps,
+          email, website, instansi, alamat, deskripsi, pengembang, versi, buildDate,
+          logoPemda, logoBps, logoApp,
           updatedAt: Date.now()
         });
         showToast("✅ Profil berhasil disimpan", "success");
